@@ -4,15 +4,12 @@ import react from "@vitejs/plugin-react";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
-// https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
-
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
+  // Keep Rust compiler errors on screen during `tauri dev`.
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
+  // Tauri loads the dev server from a fixed port, so a busy port is an error, not a retry.
+  // TAURI_DEV_HOST is set only when developing on a phone or another machine.
   server: {
     port: 1420,
     strictPort: true,
@@ -25,7 +22,7 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
+      // Cargo rebuilds the Rust side; Vite reloading on those files would only add noise.
       ignored: ["**/src-tauri/**"],
     },
   },
