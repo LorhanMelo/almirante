@@ -84,23 +84,36 @@ Agentes de código trabalham por minutos e depois param esperando por você. Com
 
 ## Download
 
-Baixe a versão mais recente na **[página de Releases](https://github.com/LorhanMelo/almirante/releases/latest)**:
+Não precisa clonar nem compilar nada. Abra a **[versão mais recente](https://github.com/LorhanMelo/almirante/releases/latest)**, desça até **Assets** e baixe o arquivo do seu sistema:
 
 | Plataforma | Arquivo |
 | --- | --- |
 | macOS 11+ (Apple silicon e Intel) | `Almirante_x.y.z_universal.dmg` |
-| Windows 10/11 (experimental) | `Almirante_x.y.z_x64-setup.exe` ou `.msi` |
-| Linux (experimental) | `Almirante_x.y.z_amd64.AppImage` ou `.deb` |
+| Windows 10/11 (experimental) | `Almirante_x.y.z_x64-setup.exe` (ou o `.msi`) |
+| Linux (experimental) | `Almirante_x.y.z_amd64.AppImage` (ou o `.deb`) |
 
-**As builds ainda não são assinadas.** No macOS, arraste o app para Aplicativos. Se o macOS disser que ele "está danificado" ou "não pode ser aberto", tire a quarentena do download uma vez:
+As builds ainda não são assinadas, então cada sistema pede uma confirmação na primeira vez.
 
-```sh
-xattr -dr com.apple.quarantine /Applications/Almirante.app
-```
+**macOS**
 
-No Windows, o SmartScreen pode avisar sobre um editor desconhecido: escolha *Mais informações → Executar assim mesmo*. No Linux, torne o AppImage executável (`chmod +x`) ou instale o `.deb`.
+1. Abra o `.dmg` e arraste o Almirante para Aplicativos.
+2. No Terminal, tire a quarentena do download uma vez (senão o macOS diz que o app "está danificado" ou "não pode ser aberto"):
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Almirante.app
+   ```
+3. Abra o Almirante em Aplicativos e adicione a pasta onde ficam seus projetos.
 
-Como as builds não são assinadas, confira se o arquivo veio deste repositório antes de abrir, principalmente se você o pegou em outro lugar que não a página de Releases. Cada versão tem um arquivo `SHA256SUMS` e um atestado de procedência da build:
+**Windows**
+
+1. Rode o `-setup.exe`.
+2. Se o SmartScreen avisar sobre um editor desconhecido, escolha *Mais informações → Executar assim mesmo*.
+
+**Linux**
+
+- AppImage: `chmod +x Almirante_*.AppImage` e depois rode o arquivo.
+- Debian ou Ubuntu: `sudo apt install ./Almirante_*.deb`.
+
+Para conferir se o arquivo veio mesmo deste repositório (vale a pena se você o pegou em outro lugar que não a página de Releases), use o arquivo `SHA256SUMS` e o atestado de procedência da build que cada versão traz:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing          # o arquivo bate com o da versão
