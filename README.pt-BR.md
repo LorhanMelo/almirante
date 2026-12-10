@@ -21,6 +21,7 @@
 
 <p align="center">
   <img src="assets/screenshot.png" alt="Almirante com a barra de projetos à esquerda e terminais divididos à direita">
+  <br><sub><em>As infos dessa imagem são mock data pro print.</em></sub>
 </p>
 
 ---

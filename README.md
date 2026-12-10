@@ -21,6 +21,7 @@
 
 <p align="center">
   <img src="assets/screenshot.png" alt="Almirante with a project sidebar on the left and split terminals on the right">
+  <br><sub><em>The info in this screenshot is mock data, just for the image.</em></sub>
 </p>
 
 ---
