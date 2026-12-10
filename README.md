@@ -84,23 +84,36 @@ Coding agents work for minutes at a time and then stop to wait for you. With a f
 
 ## Download
 
-Get the latest build from the **[Releases page](https://github.com/LorhanMelo/almirante/releases/latest)**:
+No need to clone or build anything. Open the **[latest release](https://github.com/LorhanMelo/almirante/releases/latest)**, scroll down to **Assets**, and download the file for your system:
 
 | Platform | File |
 | --- | --- |
 | macOS 11+ (Apple silicon and Intel) | `Almirante_x.y.z_universal.dmg` |
-| Windows 10/11 (experimental) | `Almirante_x.y.z_x64-setup.exe` or `.msi` |
-| Linux (experimental) | `Almirante_x.y.z_amd64.AppImage` or `.deb` |
+| Windows 10/11 (experimental) | `Almirante_x.y.z_x64-setup.exe` (or the `.msi`) |
+| Linux (experimental) | `Almirante_x.y.z_amd64.AppImage` (or the `.deb`) |
 
-**The builds are not signed yet.** On macOS, drag the app to Applications. If macOS says it "is damaged" or "can't be opened", clear the download quarantine once:
+The builds aren't signed yet, so each system asks you to confirm the first time.
 
-```sh
-xattr -dr com.apple.quarantine /Applications/Almirante.app
-```
+**macOS**
 
-On Windows, SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*. On Linux, make the AppImage executable (`chmod +x`) or install the `.deb`.
+1. Open the `.dmg` and drag Almirante to Applications.
+2. In Terminal, clear the download quarantine once (otherwise macOS says the app "is damaged" or "can't be opened"):
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Almirante.app
+   ```
+3. Open Almirante from Applications and add the folder where your projects live.
 
-Because the builds aren't signed, check that a download came from this repository before you open it, especially if you got it anywhere but the Releases page. Each release has a `SHA256SUMS` file and a build provenance attestation:
+**Windows**
+
+1. Run the `-setup.exe`.
+2. If SmartScreen warns about an unknown publisher, choose *More info → Run anyway*.
+
+**Linux**
+
+- AppImage: `chmod +x Almirante_*.AppImage`, then run it.
+- Debian or Ubuntu: `sudo apt install ./Almirante_*.deb`.
+
+To check that a download really came from this repository (worth it if you got the file anywhere but the Releases page), use the `SHA256SUMS` file and the build provenance attestation each release carries:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing          # the file matches the release
