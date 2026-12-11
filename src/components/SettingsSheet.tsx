@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type Settings, type Tool } from "../lib/api";
+import { shortcut } from "../lib/platform";
+import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from "../lib/terminalTheme";
 import { FolderIcon, MinusIcon, PlusIcon } from "./icons";
 
 interface Props {
@@ -30,6 +32,8 @@ export function SettingsSheet({ settings, editors, agents, welcome, onSave, onCa
     settings.agent === null ? AUTO : settings.agent === "" ? NONE : agentIsCustom ? CUSTOM : settings.agent,
   );
   const [agentCommand, setAgentCommand] = useState(agentIsCustom ? settings.agent! : "");
+  const [font, setFont] = useState(settings.terminalFont ?? "");
+  const [fontSize, setFontSize] = useState(String(settings.terminalFontSize ?? DEFAULT_FONT_SIZE));
 
   useEffect(() => {
     if (!welcome) return;
@@ -55,7 +59,9 @@ export function SettingsSheet({ settings, editors, agents, welcome, onSave, onCa
     const editor =
       editorChoice === AUTO ? null : editorChoice === CUSTOM ? (editorCommand.trim() ? `custom:${editorCommand.trim()}` : null) : editorChoice;
     const agent = agentChoice === AUTO ? null : agentChoice === NONE ? "" : agentChoice === CUSTOM ? agentCommand.trim() || null : agentChoice;
-    onSave({ ...settings, roots, editor, agent });
+    const size = Math.round(Number(fontSize));
+    const terminalFontSize = Number.isFinite(size) && size !== DEFAULT_FONT_SIZE ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size)) : null;
+    onSave({ ...settings, roots, editor, agent, terminalFont: font.trim() || null, terminalFontSize });
   };
 
   return (
@@ -157,6 +163,32 @@ export function SettingsSheet({ settings, editors, agents, welcome, onSave, onCa
                 )}
               </div>
               <p className="hint">The agent button opens a new terminal and runs this command in it.</p>
+            </section>
+
+            <section className="sheet-section">
+              <h3>Terminal</h3>
+              <div className="field-row">
+                <input
+                  className="text-field"
+                  placeholder="Font, such as JetBrains Mono or MesloLGS NF"
+                  value={font}
+                  spellCheck={false}
+                  onChange={(e) => setFont(e.target.value)}
+                />
+                <input
+                  className="text-field size-field"
+                  type="number"
+                  min={MIN_FONT_SIZE}
+                  max={MAX_FONT_SIZE}
+                  value={fontSize}
+                  title="Text size in points"
+                  onChange={(e) => setFontSize(e.target.value)}
+                />
+              </div>
+              <p className="hint">
+                Leave the font empty for the system’s monospaced font. {shortcut("+")} and {shortcut("−")} change the size,{" "}
+                {shortcut("0")} resets it.
+              </p>
             </section>
           </>
         )}

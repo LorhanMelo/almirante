@@ -22,14 +22,17 @@ pub fn command<S: AsRef<OsStr>>(program: S) -> Command {
 /// `limit`. A command reading from a folder that isn't what it seems (a FIFO where a
 /// file should be, a stalled network mount) would otherwise block its caller for good.
 pub fn output_within(cmd: &mut Command, limit: Duration) -> Option<Output> {
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
-    // Read stdout on a thread: a child that fills the pipe stops until someone reads it.
-    let mut stdout = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
-        buf
-    });
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
+    // Read both pipes on threads: a child that fills one stops until someone reads it.
+    let read_all = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = pipe.read_to_end(&mut buf);
+            buf
+        })
+    };
+    let stdout = read_all(Box::new(child.stdout.take()?));
+    let stderr = read_all(Box::new(child.stderr.take()?));
     let deadline = Instant::now() + limit;
     let status = loop {
         match child.try_wait() {
@@ -42,7 +45,7 @@ pub fn output_within(cmd: &mut Command, limit: Duration) -> Option<Output> {
             }
         }
     };
-    Some(Output { status, stdout: reader.join().ok()?, stderr: Vec::new() })
+    Some(Output { status, stdout: stdout.join().ok()?, stderr: stderr.join().ok()? })
 }
 
 #[cfg(all(test, unix))]

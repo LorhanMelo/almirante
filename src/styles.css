@@ -335,6 +335,13 @@ kbd {
   background: var(--fill-hover);
 }
 
+.row-age {
+  margin-right: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
 .attention-dot {
   width: 8px;
   height: 8px;
@@ -593,9 +600,21 @@ kbd {
   background: var(--fill);
   white-space: nowrap;
 }
+.pill-button {
+  border: 0;
+  font-family: inherit;
+}
+.pill-button:hover {
+  color: var(--text);
+  background: var(--fill-hover);
+}
 .pill-warn {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.pill-warn.pill-button:hover {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 20%, transparent);
 }
 
 .toolbar {
@@ -635,25 +654,26 @@ kbd {
   background: var(--fill-hover);
   color: var(--text);
 }
-.tab.attention .tab-icon {
-  color: var(--accent);
-}
 .tab.run .tab-icon {
   color: #34c759;
 }
-.tab.working .tab-icon {
-  color: var(--accent);
-  animation: pulse 1.2s ease-in-out infinite;
+.tab.dragging {
+  opacity: 0.4;
 }
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
+.tab.drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
-@media (prefers-reduced-motion: reduce) {
-  .tab.working .tab-icon {
-    animation: none;
-  }
+.tab.drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+/* The sidebar marks, sized to sit in place of the tab icon. */
+.tab-icon .attention-dot,
+.tab-icon .working-spinner {
+  margin: 0 2px;
+}
+.tab-icon .working-spinner {
+  width: 10px;
+  height: 10px;
 }
 .tab.unread .tab-label {
   font-weight: 600;
@@ -717,6 +737,164 @@ kbd {
   background: var(--terminal-bg);
 }
 
+.work-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border-top: 0.5px solid var(--hairline);
+}
+.work-area .terminal-area {
+  min-width: 0;
+  border-top: 0;
+}
+
+.changes-panel {
+  width: min(46%, 620px);
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  border-left: 0.5px solid var(--hairline);
+  background: var(--content-bg);
+}
+.changes-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  flex-shrink: 0;
+  border-bottom: 0.5px solid var(--hairline);
+}
+.changes-title {
+  flex: 1;
+  font-weight: 600;
+}
+.changes-worktree {
+  max-width: 200px;
+  height: 22px;
+  border-radius: 5px;
+  border: 0.5px solid var(--control-border);
+  background: var(--control-bg);
+  font-size: 11px;
+}
+.changes-list {
+  max-height: 35%;
+  overflow-y: auto;
+  padding: 4px;
+  flex-shrink: 0;
+  border-bottom: 0.5px solid var(--hairline);
+}
+.changes-empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--text-2);
+}
+.change-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 2px 0 6px;
+  border-radius: 5px;
+}
+.change-row:hover {
+  background: var(--fill);
+}
+.change-row.selected {
+  background: var(--selection);
+}
+.change-row .icon-button {
+  opacity: 0;
+}
+.change-row:hover .icon-button,
+.change-row.selected .icon-button {
+  opacity: 1;
+}
+.change-status {
+  width: 14px;
+  flex-shrink: 0;
+  text-align: center;
+  font: 600 11px "SF Mono", Menlo, Consolas, monospace;
+  color: var(--warn);
+}
+.change-status.status-A,
+.change-status.status-new {
+  color: #34c759;
+}
+.change-status.status-D,
+.change-status.status-U {
+  color: #ff3b30;
+}
+.change-status.status-R,
+.change-status.status-C {
+  color: var(--accent);
+}
+.change-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.change-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.diff-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.diff-text {
+  margin: 0;
+  padding: 6px 0;
+  min-width: max-content;
+  font: 12px/1.5 "SF Mono", Menlo, Consolas, monospace;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.diff-line {
+  padding: 0 12px;
+  white-space: pre;
+}
+.diff-line.add {
+  background: color-mix(in srgb, #34c759 16%, transparent);
+}
+.diff-line.del {
+  background: color-mix(in srgb, #ff3b30 14%, transparent);
+}
+.diff-line.hunk {
+  margin-top: 6px;
+  color: var(--text-2);
+  background: var(--fill);
+}
+.changes-error {
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  border-top: 0.5px solid var(--hairline);
+  font: 11px/1.45 "SF Mono", Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  color: #ff3b30;
+  background: color-mix(in srgb, #ff3b30 7%, transparent);
+}
+.changes-footer {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  flex-shrink: 0;
+  border-top: 0.5px solid var(--hairline);
+}
+
 .pane-row {
   position: absolute;
   inset: 0;
@@ -746,6 +924,40 @@ kbd {
 .terminal-host .xterm-viewport {
   background: transparent !important;
 }
+.find-bar {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 8px;
+  background: var(--sheet-bg);
+  box-shadow: var(--sheet-shadow);
+  backdrop-filter: blur(20px);
+}
+.find-bar input {
+  width: 180px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 12px var(--font-ui);
+}
+.find-bar input::placeholder {
+  color: var(--text-3);
+}
+.find-count {
+  min-width: 56px;
+  padding-right: 4px;
+  text-align: right;
+  font: 11px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
 .xterm-viewport::-webkit-scrollbar {
   width: 8px;
 }
@@ -958,6 +1170,9 @@ kbd {
   -webkit-user-select: text;
   user-select: text;
 }
+.text-field.size-field {
+  flex: 0 0 64px;
+}
 .text-field:focus,
 .field-row select:focus {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
@@ -1002,4 +1217,32 @@ kbd {
   backdrop-filter: blur(30px);
   box-shadow: var(--sheet-shadow);
   animation: drop-in 160ms ease-out;
+}
+
+/* Confirmation dialog */
+.overlay-center {
+  align-items: center;
+}
+.confirm {
+  width: min(380px, 90vw);
+  padding: 20px 22px 16px;
+  border-radius: 12px;
+  background: var(--sheet-bg);
+  -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
+  box-shadow: var(--sheet-shadow);
+  animation: drop-in 140ms ease-out;
+}
+.confirm h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.confirm p {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.confirm .sheet-footer {
+  margin-top: 20px;
 }

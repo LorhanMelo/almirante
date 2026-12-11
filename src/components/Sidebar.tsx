@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { basename, type Folder, type GitStatus, type Project } from "../lib/api";
 import type { Session } from "../lib/workspace";
+import { age, useNow } from "../lib/time";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { ChevronRightIcon, FolderPlusIcon, GearIcon, RefreshIcon, SearchIcon } from "./icons";
 
@@ -65,6 +66,7 @@ export function Sidebar(props: Props) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const now = useNow();
 
   const toggle = (key: string) =>
     setCollapsed((current) => {
@@ -257,6 +259,7 @@ export function Sidebar(props: Props) {
                     status={statuses[p.path]}
                     session={sessions[p.id]}
                     selected={p.id === selected}
+                    now={now}
                     onSelect={() => onSelect(p.id)}
                     onContextMenu={(e) => projectMenu(e, p)}
                   />
@@ -299,6 +302,7 @@ function ProjectRow({
   status,
   session,
   selected,
+  now,
   onSelect,
   onContextMenu,
 }: {
@@ -306,6 +310,7 @@ function ProjectRow({
   status?: GitStatus;
   session?: Session;
   selected: boolean;
+  now: number;
   onSelect: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
 }) {
@@ -318,9 +323,29 @@ function ProjectRow({
   // Only a branch off the default one, or a detached head, earns the second line.
   const branch = status && (status.branch === null ? "detached" : DEFAULT_BRANCHES.has(status.branch) ? null : status.branch);
 
+  // The oldest wait and the longest run: the terminal that has waited longest is the one to answer first.
+  const oldest = (times: (number | undefined)[]) => {
+    const known = times.filter((t): t is number => t !== undefined);
+    return known.length ? Math.min(...known) : undefined;
+  };
+  const waitingSince = oldest(session?.tabs.filter((t) => t.attention).map((t) => t.attentionSince) ?? []);
+  const workingSince = oldest(session?.tabs.filter((t) => t.working).map((t) => t.workingSince) ?? []);
+
   let badge: ReactNode = null;
-  if (attention) badge = <span className="attention-dot" title="A terminal is asking for you" />;
-  else if (working) badge = <span className="working-spinner" title="An agent is working" />;
+  if (attention)
+    badge = (
+      <>
+        {waitingSince !== undefined && <span className="row-age">{age(waitingSince, now)}</span>}
+        <span className="attention-dot" title={waitingSince !== undefined ? `Waiting for you for ${age(waitingSince, now)}` : "A terminal is asking for you"} />
+      </>
+    );
+  else if (working)
+    badge = (
+      <>
+        {workingSince !== undefined && <span className="row-age">{age(workingSince, now)}</span>}
+        <span className="working-spinner" title={workingSince !== undefined ? `An agent has been working for ${age(workingSince, now)}` : "An agent is working"} />
+      </>
+    );
   else if (unread) badge = <span className="unread-dot" title="A terminal printed something and went quiet" />;
   else if (terminals > 0)
     badge = (

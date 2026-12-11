@@ -1,16 +1,29 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Channel } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { SearchAddon } from "@xterm/addon-search";
 import { api, type PtyEvent } from "../lib/api";
 import { isMac } from "../lib/platform";
-import { onColorSchemeChange, terminalFont, terminalTheme } from "../lib/terminalTheme";
+import { onColorSchemeChange, searchDecorations, terminalTheme } from "../lib/terminalTheme";
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from "./icons";
 import { fileLinkProvider, type FileTarget } from "../lib/fileLinks";
 
 /** How long a hidden terminal must stay silent after printing before it counts as finished. */
 const QUIET_MS = 3000;
+
+/** A local server's address, as dev servers print it: `http://localhost:5173/`, `http://127.0.0.1:8000`. */
+const LOCAL_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d{2,5})?(?:\/[^\s'"`<>)\]]*)?/;
+/** Escape sequences (colours, cursor moves, OSC titles), which Vite and others print inside the address. */
+// eslint-disable-next-line no-control-regex
+const ESCAPES = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-Z\\-_])/g;
+
+/** The address a browser can open: a server listening on every interface answers on localhost. */
+function browsable(url: string): string {
+  return url.replace(/[.,;:]+$/, "").replace(/\/\/(?:0\.0\.0\.0|\[::\])/, "//localhost");
+}
 
 export interface Shell {
   write: (data: string) => void;
@@ -21,6 +34,9 @@ export interface Shell {
 /** Running shells, by pane id, for actions from outside the pane: Stop, and the check before closing. */
 export const shells = new Map<string, Shell>();
 
+/** Opens the find bar of a pane, by pane id. */
+export const finders = new Map<string, () => void>();
+
 interface Props {
   paneId: string;
   cwd: string;
@@ -28,6 +44,9 @@ interface Props {
   command?: string;
   visible: boolean;
   focused: boolean;
+  /** CSS font list, from `terminalFont`. */
+  fontFamily: string;
+  fontSize: number;
   onFocus: () => void;
   onTitle: (title: string) => void;
   /** The bell rang, or the program sent a notification (OSC 9 or OSC 777). */
@@ -37,6 +56,8 @@ interface Props {
   /** A state the program reported through OSC 7501: `working`, `done`, `idle`… */
   onStatus: (state: string) => void;
   onOpenFile: (target: FileTarget) => void;
+  /** The first local server address the terminal printed. Left out, the output isn't scanned. */
+  onUrl?: (url: string) => void;
   onExit: () => void;
 }
 
@@ -46,10 +67,14 @@ interface Props {
  * running while removing it ends it.
  */
 export function TerminalPane(props: Props) {
-  const { paneId, cwd, command, visible, focused } = props;
+  const { paneId, cwd, command, visible, focused, fontFamily, fontSize } = props;
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
+  const search = useRef<SearchAddon | null>(null);
+  const [finding, setFinding] = useState(false);
+  // Bumped on every ⌘F, so a second press while the bar is open selects its text again.
+  const [findRequest, setFindRequest] = useState(0);
 
   // The terminal is created once; callbacks change on every render, so read them through a ref.
   const callbacks = useRef(props);
@@ -58,8 +83,8 @@ export function TerminalPane(props: Props) {
   useEffect(() => {
     const el = host.current!;
     const t = new Terminal({
-      fontFamily: terminalFont,
-      fontSize: 13,
+      fontFamily,
+      fontSize,
       lineHeight: 1.25,
       cursorBlink: true,
       cursorStyle: "bar",
@@ -82,9 +107,16 @@ export function TerminalPane(props: Props) {
       hover: (_event, uri) => el.setAttribute("title", `${uri}\n${isMac ? "⌘" : "Ctrl"}-click to open`),
       leave: () => el.removeAttribute("title"),
     };
+    const s = new SearchAddon();
+    t.loadAddon(s);
     t.open(el);
     term.current = t;
     fit.current = f;
+    search.current = s;
+    finders.set(paneId, () => {
+      setFinding(true);
+      setFindRequest((n) => n + 1);
+    });
 
     const safeFit = () => {
       // A hidden pane measures 0×0; fitting it would shrink the shell to one column.
@@ -96,11 +128,23 @@ export function TerminalPane(props: Props) {
     let lastStatusReply = 0;
     let disposed = false;
     let quietTimer: ReturnType<typeof setTimeout> | undefined;
+    // Output arrives in chunks that can split an address, so the end of the last chunk is kept.
+    let urlTail = "";
+    let urlFound = false;
 
     const channel = new Channel<PtyEvent>();
     channel.onmessage = (event) => {
       if (event.type === "data") {
         t.write(event.data);
+        if (!urlFound && callbacks.current.onUrl) {
+          const text = (urlTail + event.data).replace(ESCAPES, "");
+          const match = LOCAL_URL.exec(text);
+          // An address that runs to the end of the text may go on in the next chunk, so it waits for it.
+          if (match && match.index + match[0].length < text.length) {
+            urlFound = true;
+            callbacks.current.onUrl(browsable(match[0]));
+          } else urlTail = text.slice(-200);
+        }
         if (!callbacks.current.visible) {
           clearTimeout(quietTimer);
           quietTimer = setTimeout(() => {
@@ -199,6 +243,7 @@ export function TerminalPane(props: Props) {
       disposed = true;
       clearTimeout(quietTimer);
       shells.delete(paneId);
+      finders.delete(paneId);
       subs.forEach((s) => s.dispose());
       el.removeEventListener("focusin", onFocusIn);
       resize.disconnect();
@@ -212,6 +257,15 @@ export function TerminalPane(props: Props) {
   }, []);
 
   useEffect(() => {
+    const t = term.current;
+    if (!t || (t.options.fontFamily === fontFamily && t.options.fontSize === fontSize)) return;
+    t.options.fontFamily = fontFamily;
+    t.options.fontSize = fontSize;
+    // A hidden pane measures 0×0; it fits when it is shown again.
+    if (host.current && host.current.clientWidth > 0) fit.current?.fit();
+  }, [fontFamily, fontSize]);
+
+  useEffect(() => {
     if (!visible) return;
     // The pane was display:none until now, so its size is only known from the next frame.
     const frame = requestAnimationFrame(() => {
@@ -222,5 +276,80 @@ export function TerminalPane(props: Props) {
     return () => cancelAnimationFrame(frame);
   }, [visible, focused]);
 
-  return <div className="terminal-host" ref={host} />;
+  const closeFind = () => {
+    search.current?.clearDecorations();
+    setFinding(false);
+    term.current?.focus();
+  };
+
+  return (
+    <>
+      <div className="terminal-host" ref={host} />
+      {finding && search.current && <FindBar search={search.current} request={findRequest} onClose={closeFind} />}
+    </>
+  );
+}
+
+function FindBar({ search, request, onClose }: { search: SearchAddon; request: number; onClose: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState<{ index: number; count: number } | null>(null);
+
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, [request]);
+
+  useEffect(() => {
+    const sub = search.onDidChangeResults(({ resultIndex, resultCount }) => setResult({ index: resultIndex, count: resultCount }));
+    return () => sub.dispose();
+  }, [search]);
+
+  const options = (incremental: boolean) => ({ incremental, decorations: searchDecorations() });
+  const next = () => query && search.findNext(query, options(false));
+  const previous = () => query && search.findPrevious(query, options(false));
+
+  const onChange = (value: string) => {
+    setQuery(value);
+    if (value) search.findNext(value, options(true));
+    else {
+      search.clearDecorations();
+      setResult(null);
+    }
+  };
+
+  // The addon reports -1 as the index once matches pass its highlight limit.
+  const label = !query || !result ? "" : result.count === 0 ? "No results" : result.index < 0 ? `${result.count}+` : `${result.index + 1} of ${result.count}`;
+
+  return (
+    <div className="find-bar">
+      <input
+        ref={input}
+        value={query}
+        placeholder="Find"
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (e.shiftKey) previous();
+            else next();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          }
+        }}
+      />
+      <span className="find-count">{label}</span>
+      <button className="icon-button small" title="Previous (⇧↩)" disabled={!result?.count} onClick={previous}>
+        <ChevronUpIcon />
+      </button>
+      <button className="icon-button small" title="Next (↩)" disabled={!result?.count} onClick={next}>
+        <ChevronDownIcon />
+      </button>
+      <button className="icon-button small" title="Close (Esc)" onClick={onClose}>
+        <CloseIcon />
+      </button>
+    </div>
+  );
 }

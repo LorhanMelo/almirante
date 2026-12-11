@@ -12,6 +12,7 @@
     "core:window:allow-request-user-attention",
     "opener:allow-open-url",
     "opener:allow-default-urls",
-    "dialog:default"
+    "dialog:default",
+    "notification:default"
   ]
 }

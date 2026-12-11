@@ -57,6 +57,8 @@ pub fn install(app: &App) -> tauri::Result<()> {
             &P::copy(h, None)?,
             &P::paste(h, None)?,
             &P::select_all(h, None)?,
+            &P::separator(h)?,
+            &item("find", "Find…", "Cmd+F")?,
         ],
     )?;
     let view = Submenu::with_items(
@@ -66,11 +68,16 @@ pub fn install(app: &App) -> tauri::Result<()> {
         &[
             &item("quick-open", "Go to Project…", "Cmd+K")?,
             &item("open-editor", "Open in Editor", "Cmd+O")?,
+            &item("changes", "Show Changes", "Cmd+Shift+G")?,
             &P::separator(h)?,
             &item("next-tab", "Show Next Terminal", "Cmd+Shift+]")?,
             &item("prev-tab", "Show Previous Terminal", "Cmd+Shift+[")?,
             &P::separator(h)?,
             &item("refresh", "Refresh Projects", "Cmd+Shift+R")?,
+            &P::separator(h)?,
+            &item("zoom-in", "Bigger Text", "Cmd+=")?,
+            &item("zoom-out", "Smaller Text", "Cmd+-")?,
+            &item("zoom-reset", "Actual Size", "Cmd+0")?,
             &P::separator(h)?,
             &P::fullscreen(h, None)?,
         ],
@@ -91,7 +98,9 @@ pub fn install(app: &App) -> tauri::Result<()> {
     app.set_menu(Menu::with_items(h, &[&app_menu, &shell, &edit, &view, &window])?)?;
     app.on_menu_event(|app, event| {
         let id = event.id().0.as_str();
-        if id == "close-window" {
+        if id.starts_with(crate::tray::ID_PREFIX) {
+            // The tray icon's own handler takes these.
+        } else if id == "close-window" {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.hide();
             }

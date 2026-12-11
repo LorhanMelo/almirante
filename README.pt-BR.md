@@ -51,6 +51,8 @@ Ele não substitui o seu editor nem o seu agente. Ele abre os dois na pasta cert
    - um indicador girando: um agente está trabalhando;
    - um ponto cheio: um terminal está chamando você, por exemplo um agente que terminou ou precisa de permissão;
    - um ponto vazado: um terminal imprimiu algo enquanto você estava fora e depois ficou quieto.
+
+   Ao lado do indicador girando e do ponto cheio, um tempo diz há quanto tempo o agente está trabalhando, ou há quanto tempo está esperando por você. A aba de cada terminal mostra as mesmas marcas.
 6. **Organize.** Clique com o botão direito num projeto para colocá-lo numa pasta ou escondê-lo. "Running" e "Recent", no topo, deixam à mão os projetos que você está usando.
 
 ## Feito para trabalhar com agentes de IA
@@ -60,6 +62,8 @@ Agentes de código trabalham por minutos e depois param esperando por você. Com
 - **Um clique para abrir o agente no lugar certo.** ⌘⇧A inicia o agente na pasta do projeto. O Almirante detecta Claude Code, Codex, Gemini, OpenCode, Amp, Cursor Agent, Copilot e Aider, e você pode configurar qualquer outro comando nas Configurações.
 - **Vários ao mesmo tempo.** Dê um agente para cada projeto, ou coloque dois lado a lado em painéis divididos.
 - **Veja quem está trabalhando e quem está esperando.** O Claude Code conta ao Almirante o que está fazendo pelo protocolo de status OSC 7501, sem configurar nada: um indicador girando marca o projeto enquanto ele trabalha, e um ponto mais um badge no ícone do app aparecem assim que ele termina ou pede permissão, mesmo que você esteja em outro projeto ou em outro app. Outros agentes ganham o mesmo ponto quando tocam o sino do terminal ou mandam uma notificação.
+- **Fique sabendo mesmo em outro app.** Quando um agente termina ou pede algo com o Almirante em segundo plano, uma notificação do sistema diz qual é o projeto, e ao voltar para a janela você cai naquele terminal. O ícone na barra de menus (na área de notificação, no Windows; o Linux ainda não tem) lista todos os agentes trabalhando ou esperando; escolha um para ir direto a ele.
+- **Revise o que ele mudou.** ⌘⇧G, ou um clique em "N uncommitted" no cabeçalho, abre o painel de mudanças: cada arquivo alterado desde o último commit, com o diff. Abra um arquivo no editor, descarte as mudanças dele ou faça commit de tudo. Se um agente trabalha no próprio git worktree (`claude -w`), escolha esse worktree no topo do painel.
 - **Vá direto ao código citado.** ⌘-clique em qualquer `arquivo:linha` que o agente imprimir para abrir o editor naquela linha.
 - **Servidor e agente lado a lado.** O Run inicia o projeto nas próprias abas, então você vê o app enquanto o agente mexe nele.
 
@@ -69,17 +73,21 @@ Agentes de código trabalham por minutos e depois param esperando por você. Com
 
 **O estado do git num relance.** Cada projeto na barra lateral mostra a branch quando não é `main`/`master`, e um ponto quando há arquivos não commitados. O cabeçalho do projeto mostra também os commits à frente e atrás.
 
-**Terminais que pertencem a um projeto.** Cada projeto tem as próprias abas e painéis divididos, que continuam rodando quando você muda de projeto. No macOS eles sobrevivem também a fechar a janela, e só o ⌘Q encerra tudo.
+**Terminais que pertencem a um projeto.** Cada projeto tem as próprias abas e painéis divididos, que continuam rodando quando você muda de projeto. No macOS e no Windows eles sobrevivem também a fechar a janela, e só sair do app encerra tudo; no Windows o app fica na área de notificação, e um clique ali traz a janela de volta.
 
 **Um botão Run.** O Almirante lê o projeto e sugere como iniciá-lo: scripts de npm/pnpm/yarn/bun, tasks do Deno, scripts do Composer e `artisan serve`, Docker Compose, targets do Make, receitas do `just`, Procfiles, `cargo`, `go`, Django, Rails e os wrappers do Gradle/Maven. ⌘R inicia os comandos cada um na sua aba e ⌘. para todos. Mude a seleção uma vez e o Almirante lembra dela para aquele projeto.
 
 **Sabe quando você é necessário.** Programas que informam o próprio estado (OSC 7501, como o Claude Code) mostram um indicador girando enquanto trabalham e uma marca quando terminam. Um terminal que toca o sino ou manda uma notificação marca o projeto na barra lateral e coloca um badge no ícone do app. Um terminal escondido que imprimiu algo e depois ficou quieto ganha uma marca de "não lido".
 
+**Um link para o servidor de desenvolvimento.** Quando um terminal imprime um endereço local, como o `http://localhost:5173/` do Vite ou o `http://127.0.0.1:8000` do `php artisan serve`, aparece no cabeçalho do projeto um botão com esse endereço, que abre no navegador.
+
+**Busca no terminal.** ⌘F procura na saída do terminal da frente e destaca todos os resultados.
+
 **⌘-clique para abrir no editor.** Caminhos como `src/app.ts:42:7` em qualquer saída abrem o editor naquela linha. Caminhos de dentro de um container Docker (`/var/www/html/app/User.php`) são mapeados de volta para o projeto.
 
 **Seu editor, seu agente.** Ele detecta VS Code, Cursor, Windsurf, Zed, as IDEs da JetBrains, Sublime Text e Nova, e você pode definir um editor diferente por projeto. O botão de agente inicia Claude Code, Codex, Gemini, OpenCode, Amp, Cursor Agent, Copilot ou Aider, ou qualquer comando que você configurar.
 
-**Organize do seu jeito.** A seção "Running" mostra o que está ativo, "Recent" guarda os últimos projetos abertos, e você pode arrastar projetos para pastas suas. Projetos que você quase não usa podem ser escondidos: eles ficam numa seção Hidden no fundo em vez de sumir.
+**Organize do seu jeito.** A seção "Running" mostra o que está ativo, "Recent" guarda os últimos projetos abertos, e você pode arrastar projetos para pastas suas. Arraste as abas para mudar a ordem. Escolha a fonte do terminal nas Configurações (uma Nerd Font, por exemplo, para os ícones do seu prompt) e mude o tamanho com ⌘+ e ⌘−. Projetos que você quase não usa podem ser escondidos: eles ficam numa seção Hidden no fundo em vez de sumir.
 
 **Pequeno e nativo.** Feito com [Tauri](https://tauri.app), então o app de macOS tem uns 5 MB. Ele roda o seu shell de login de verdade, então seus aliases, o `PATH` e o prompt funcionam.
 
@@ -148,6 +156,9 @@ No Windows e no Linux, use Ctrl+Shift no lugar do ⌘ (Ctrl+Shift+T, Ctrl+Shift+
 | ⌘R | Rodar o projeto |
 | ⌘. | Parar o projeto |
 | ⌘O | Abrir no editor |
+| ⌘F | Buscar no terminal |
+| ⌘⇧G | Mostrar mudanças |
+| ⌘+ / ⌘− / ⌘0 | Texto maior / menor / tamanho padrão |
 | ⌘⇧R | Atualizar projetos |
 | ⌘, | Configurações |
 

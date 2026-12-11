@@ -131,3 +131,23 @@ export const ChevronRightIcon = () => (
     <path d="m6 4 4 4-4 4" />
   </Icon>
 );
+
+export const ChevronUpIcon = () => (
+  <Icon width="10" height="10">
+    <path d="m4 10 4-4 4 4" />
+  </Icon>
+);
+
+export const GlobeIcon = () => (
+  <Icon>
+    <circle cx="8" cy="8" r="5.8" />
+    <path d="M2.4 8h11.2M8 2.2c1.6 1.6 2.4 3.6 2.4 5.8S9.6 12.2 8 13.8C6.4 12.2 5.6 10.2 5.6 8S6.4 3.8 8 2.2Z" />
+  </Icon>
+);
+
+export const UndoIcon = () => (
+  <Icon>
+    <path d="M5.5 3.5 3 6l2.5 2.5" />
+    <path d="M3.5 6h6a3 3 0 0 1 0 6H7" />
+  </Icon>
+);

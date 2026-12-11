@@ -54,6 +54,13 @@ export function terminalTheme(): ITheme {
   return darkQuery.matches ? dark : light;
 }
 
+/** Search highlights. The search addon only takes #RRGGBB, so each scheme gets its own opaque colours. */
+export function searchDecorations() {
+  return darkQuery.matches
+    ? { matchBackground: "#5c4b12", matchOverviewRuler: "#ffd966", activeMatchBackground: "#b8860b", activeMatchColorOverviewRuler: "#ff9f0a" }
+    : { matchBackground: "#fff1a8", matchOverviewRuler: "#c9a000", activeMatchBackground: "#ffc94d", activeMatchColorOverviewRuler: "#ff9500" };
+}
+
 export function onColorSchemeChange(listener: () => void): () => void {
   darkQuery.addEventListener("change", listener);
   return () => darkQuery.removeEventListener("change", listener);
@@ -63,5 +70,16 @@ export function onColorSchemeChange(listener: () => void): () => void {
  * SF Mono and Menlo on macOS, Cascadia and Consolas on Windows. The Nerd Font
  * entries supply prompt glyphs (Powerlevel10k, Starship) when the user has them.
  */
-export const terminalFont =
+export const defaultTerminalFont =
   '"SF Mono", "MesloLGS NF", "MesloLGS Nerd Font", Menlo, "Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace';
+
+export const DEFAULT_FONT_SIZE = 13;
+export const MIN_FONT_SIZE = 8;
+export const MAX_FONT_SIZE = 32;
+
+/** The user's font first, then the built-in list for any glyph it lacks. */
+export function terminalFont(preferred?: string | null): string {
+  // Quotes would end the font name early and let the rest of the text be read as more of the list.
+  const name = preferred?.replace(/["'\\;]/g, "").trim();
+  return name ? `"${name}", ${defaultTerminalFont}` : defaultTerminalFont;
+}

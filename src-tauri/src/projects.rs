@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::process::{command, output_within};
 
 /// How long one git command may take before it is given up on.
-const GIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+pub const GIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -159,16 +159,12 @@ fn filter_drivers(path: &str) -> Vec<String> {
     names
 }
 
-fn git_status(path: &str) -> Option<GitStatus> {
-    // Without its own `.git` (a folder, or a file in a worktree) git would walk up and
-    // report whatever repository holds the folder, such as dotfiles kept in a repo at `~`.
-    if !Path::new(path).join(".git").exists() {
-        return None;
-    }
-    // A repository's own `.git/config` can name programs that `git status` runs: an
-    // fsmonitor hook, and filters for files whose timestamps changed. A folder that
-    // arrived with its own config (an unpacked archive) could set them, and listing the
-    // folder in the sidebar must not run anything from it, so each one is switched off.
+/// Settings for a git command that only looks at a repository. A repository's own
+/// `.git/config` can name programs that `git status` and `git diff` run: an fsmonitor
+/// hook, and filters for files whose timestamps changed. A folder that arrived with its
+/// own config (an unpacked archive) could set them, and looking at the folder must not
+/// run anything from it, so each one is switched off.
+pub fn read_only_git_args(path: &str) -> Vec<String> {
     let mut args: Vec<String> = vec!["-c".into(), "core.fsmonitor=false".into()];
     for name in filter_drivers(path) {
         for key in ["clean", "smudge", "process"] {
@@ -176,6 +172,16 @@ fn git_status(path: &str) -> Option<GitStatus> {
         }
         args.extend(["-c".into(), format!("filter.{name}.required=false")]);
     }
+    args
+}
+
+fn git_status(path: &str) -> Option<GitStatus> {
+    // Without its own `.git` (a folder, or a file in a worktree) git would walk up and
+    // report whatever repository holds the folder, such as dotfiles kept in a repo at `~`.
+    if !Path::new(path).join(".git").exists() {
+        return None;
+    }
+    let mut args = read_only_git_args(path);
     // A submodule has a config of its own, with filters this list doesn't see.
     args.extend(["-C", path, "status", "--porcelain=v2", "--branch", "--ignore-submodules=all"].map(String::from));
     let output = output_within(

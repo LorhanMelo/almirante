@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
-import { api, type Folder, type GitStatus, type Project, type ProjectTasks, type Settings, type Task, type Tool } from "./lib/api";
+import { api, type TrayEntry, type Folder, type GitStatus, type Project, type ProjectTasks, type Settings, type Task, type Tool } from "./lib/api";
 import type { FileTarget } from "./lib/fileLinks";
 import { isMac, shortcut } from "./lib/platform";
-import { initialWorkspace, reducer, type NewPane } from "./lib/workspace";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { initialWorkspace, reducer, tabLabel, type NewPane } from "./lib/workspace";
+import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, terminalFont } from "./lib/terminalTheme";
 import { Sidebar } from "./components/Sidebar";
 import { ProjectHeader } from "./components/ProjectHeader";
 import { TabBar } from "./components/TabBar";
-import { shells, TerminalPane } from "./components/TerminalPane";
+import { finders, shells, TerminalPane } from "./components/TerminalPane";
 import { RunSheet } from "./components/RunSheet";
 import { QuickOpen } from "./components/QuickOpen";
 import { SettingsSheet } from "./components/SettingsSheet";
+import { ChangesPanel } from "./components/ChangesPanel";
+import { ConfirmHost, confirmDialog } from "./components/ConfirmDialog";
 import { PlusIcon, SparkleIcon } from "./components/icons";
 
 const emptySettings: Settings = { roots: [], editor: null, agent: null, editorByProject: {}, runByProject: {}, folders: [], hidden: [] };
@@ -37,6 +40,11 @@ type Command =
   | "refresh"
   | "run"
   | "stop"
+  | "find"
+  | "changes"
+  | "zoom-in"
+  | "zoom-out"
+  | "zoom-reset"
   | "settings";
 
 /** Shortcuts outside macOS, where the menu bar doesn't carry them. Ctrl+Shift keeps Ctrl+W, Ctrl+D and the rest free for the shell. */
@@ -48,6 +56,8 @@ const KEY_COMMANDS: Record<string, Command> = {
   K: "quick-open",
   O: "open-editor",
   R: "run",
+  F: "find",
+  G: "changes",
 };
 
 export default function App() {
@@ -65,6 +75,7 @@ export default function App() {
   const [tasksByPath, setTasksByPath] = useState<Record<string, ProjectTasks>>({});
   const [runSheet, setRunSheet] = useState(false);
   const [stopping, setStopping] = useState<Set<string>>(new Set());
+  const [changesOpen, setChangesOpen] = useState(false);
   const [ws, dispatch] = useReducer(reducer, initialWorkspace);
 
   const project = projects.find((p) => p.id === ws.selected) ?? null;
@@ -129,6 +140,14 @@ export default function App() {
   useEffect(() => {
     const onFocus = () => {
       attentionRequested = false;
+      // After a notification, coming back to the window (clicking the notification is one way) lands on the terminal that sent it.
+      const jump = pendingJump;
+      pendingJump = null;
+      const waiting = jump && current.current.ws.sessions[jump.projectId]?.tabs.find((t) => t.id === jump.tabId)?.attention;
+      if (jump && waiting) {
+        dispatch({ type: "select", projectId: jump.projectId, firstPane: current.current.shellPane });
+        dispatch({ type: "activateTab", projectId: jump.projectId, tabId: jump.tabId });
+      }
       void refreshStatuses(projects.map((p) => p.path));
     };
     window.addEventListener("focus", onFocus);
@@ -211,6 +230,10 @@ export default function App() {
     }
   };
 
+  const changesChanged = useCallback(() => {
+    if (selectedPath) void refreshStatuses([selectedPath]);
+  }, [selectedPath, refreshStatuses]);
+
   // ---- Run ---------------------------------------------------------------
 
   const recipeFor = useCallback(
@@ -263,8 +286,44 @@ export default function App() {
       .catch(() => {});
   }, [attentionCount]);
 
+  // The bell and focus handlers outlive a render; they read the current state through this ref.
+  const current = useRef({ ws, projects, shellPane });
+  current.current = { ws, projects, shellPane };
+
+  // The menu-bar icon lists the terminals waiting and working. The list is compared as
+  // text so the menu is only rebuilt when an entry changes, not on every keystroke's render.
+  const trayEntries = useMemo(() => {
+    const entries: TrayEntry[] = [];
+    for (const p of projects) {
+      for (const tab of ws.sessions[p.id]?.tabs ?? []) {
+        if (tab.attention || tab.working) entries.push({ projectId: p.id, tabId: tab.id, label: `${p.name}: ${tabLabel(tab)}`, waiting: !!tab.attention });
+      }
+    }
+    return JSON.stringify(entries);
+  }, [projects, ws.sessions]);
+  useEffect(() => {
+    void api.updateTray(JSON.parse(trayEntries)).catch(() => {});
+  }, [trayEntries]);
+
+  useEffect(() => {
+    const unlisten = listen<[string, string]>("tray-open", ({ payload: [projectId, tabId] }) => {
+      dispatch({ type: "select", projectId, firstPane: current.current.shellPane });
+      dispatch({ type: "activateTab", projectId, tabId });
+    });
+    return () => void unlisten.then((stop) => stop());
+  }, []);
+
   const onBell = useCallback((projectId: string, tabId: string, visible: boolean) => {
     const focused = document.hasFocus();
+    const tab = current.current.ws.sessions[projectId]?.tabs.find((t) => t.id === tabId);
+    // A notification for the first call only: a tab already marked has already sent one. The mark
+    // lands on the next render, so a second call in the same moment (a status report and a bell
+    // together) is caught by `pendingJump` instead.
+    if (!focused && tab && !tab.attention && pendingJump?.tabId !== tabId) {
+      const name = current.current.projects.find((p) => p.id === projectId)?.name ?? "A project";
+      void notify(name, `${tabLabel(tab)} is waiting for you`);
+      pendingJump = { projectId, tabId };
+    }
     dispatch({ type: "bell", projectId, tabId, seen: visible && focused });
     // One bounce until the window is focused again, however many bells come in.
     if (!focused && !attentionRequested) {
@@ -295,12 +354,12 @@ export default function App() {
   );
 
   // Menu events and key handlers are registered once; they read live state through this ref.
-  const live = useRef({ project, session, agentPane, shellPane, openEditor, settings, sheet, recipeFor, runTasks, stopProject });
-  live.current = { project, session, agentPane, shellPane, openEditor, settings, sheet, recipeFor, runTasks, stopProject };
+  const live = useRef({ project, session, agentPane, shellPane, openEditor, settings, saveSettings, sheet, recipeFor, runTasks, stopProject });
+  live.current = { project, session, agentPane, shellPane, openEditor, settings, saveSettings, sheet, recipeFor, runTasks, stopProject };
 
   const runCommand = useCallback(
     (command: Command) => {
-      const { project, session, agentPane, shellPane, openEditor, settings, sheet, recipeFor, runTasks, stopProject } = live.current;
+      const { project, session, agentPane, shellPane, openEditor, settings, saveSettings, sheet, recipeFor, runTasks, stopProject } = live.current;
       if (sheet === "welcome") return;
       switch (command) {
         case "quick-open":
@@ -309,6 +368,13 @@ export default function App() {
           return setSheet("settings");
         case "refresh":
           return void scan(settings.roots);
+        case "zoom-in":
+        case "zoom-out":
+        case "zoom-reset": {
+          const current = settings.terminalFontSize ?? DEFAULT_FONT_SIZE;
+          const size = command === "zoom-reset" ? DEFAULT_FONT_SIZE : Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, current + (command === "zoom-in" ? 1 : -1)));
+          return void saveSettings({ ...settings, terminalFontSize: size === DEFAULT_FONT_SIZE ? null : size });
+        }
       }
       if (!project) return;
       const projectId = project.id;
@@ -325,6 +391,12 @@ export default function App() {
           // Close the pane that was active when asked, even if focus moves while the dialog is up.
           const paneId = tab.activePane;
           return void confirmClose([paneId]).then((ok) => ok && dispatch({ type: "closePane", projectId, tabId: tab.id, paneId }));
+        }
+        case "changes":
+          return setChangesOpen((o) => !o);
+        case "find": {
+          const tab = session?.tabs.find((t) => t.id === session.activeTab);
+          return tab ? finders.get(tab.activePane)?.() : undefined;
         }
         case "next-tab":
           return dispatch({ type: "cycleTab", projectId, step: 1 });
@@ -359,6 +431,10 @@ export default function App() {
       if (e.ctrlKey && !e.shiftKey && e.key === ",") command = "settings";
       if (e.ctrlKey && e.key === "Tab") command = e.shiftKey ? "prev-tab" : "next-tab";
       if (e.key === "F5" && !e.ctrlKey && !e.shiftKey && !e.altKey) command = "refresh";
+      // By physical key, like Stop: with Shift held, these keys type other characters.
+      if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === "Equal") command = "zoom-in";
+      if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === "Minus") command = "zoom-out";
+      if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === "Digit0") command = "zoom-reset";
       if (!command) return;
       e.preventDefault();
       e.stopPropagation();
@@ -388,6 +464,7 @@ export default function App() {
 
   // ---- Render ------------------------------------------------------------
 
+  const fontFamily = useMemo(() => terminalFont(settings.terminalFont), [settings.terminalFont]);
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
   return (
@@ -414,6 +491,8 @@ export default function App() {
             <ProjectHeader
               project={project}
               status={statuses[project.path]}
+              urls={[...new Set((session?.tabs ?? []).flatMap((t) => (t.url ? [t.url] : [])))]}
+              onShowChanges={() => setChangesOpen(true)}
               editors={editors}
               editor={editorFor(project)}
               editorOverridden={project.path in settings.editorByProject}
@@ -449,6 +528,7 @@ export default function App() {
                   void confirmClose(panes.map((p) => p.id)).then((ok) => ok && dispatch({ type: "closeTab", projectId: project.id, tabId }));
                 }}
                 onRename={(tabId, name) => dispatch({ type: "renameTab", projectId: project.id, tabId, name })}
+                onMove={(tabId, toIndex) => dispatch({ type: "moveTab", projectId: project.id, tabId, toIndex })}
               />
             )}
           </>
@@ -456,68 +536,82 @@ export default function App() {
           <div className="main-titlebar" data-tauri-drag-region />
         )}
 
-        <div className="terminal-area">
-          {/* Every terminal of every project stays mounted and is only hidden when not in front, so its shell keeps running. */}
-          {Object.entries(ws.sessions).map(([projectId, s]) => {
-            const owner = projectById.get(projectId);
-            if (!owner) return null;
-            return s.tabs.map((tab) => {
-              const visible = projectId === ws.selected && tab.id === s.activeTab;
-              return (
-                <div key={tab.id} className="pane-row" style={{ display: visible ? "flex" : "none" }}>
-                  {tab.panes.map((pane) => (
-                    <div
-                      key={pane.id}
-                      className={`pane${tab.panes.length > 1 && pane.id === tab.activePane ? " pane-active" : ""}`}
-                    >
-                      <TerminalPane
-                        paneId={pane.id}
-                        cwd={owner.path}
-                        command={pane.command}
-                        visible={visible}
-                        focused={pane.id === tab.activePane}
-                        onFocus={() => dispatch({ type: "focusPane", projectId, tabId: tab.id, paneId: pane.id })}
-                        onTitle={(title) =>
-                          dispatch({ type: "setTitle", projectId, tabId: tab.id, paneId: pane.id, title })
-                        }
-                        onBell={() => onBell(projectId, tab.id, visible)}
-                        onActivity={() => dispatch({ type: "activity", projectId, tabId: tab.id })}
-                        onStatus={(state) => onStatus(projectId, tab.id, visible, state)}
-                        onOpenFile={(target) => openFile(owner, target)}
-                        onExit={() => dispatch({ type: "closePane", projectId, tabId: tab.id, paneId: pane.id })}
-                      />
-                    </div>
-                  ))}
-                </div>
-              );
-            });
-          })}
+        <div className="work-area">
+          <div className="terminal-area">
+            {/* Every terminal of every project stays mounted and is only hidden when not in front, so its shell keeps running. */}
+            {Object.entries(ws.sessions).map(([projectId, s]) => {
+              const owner = projectById.get(projectId);
+              if (!owner) return null;
+              return s.tabs.map((tab) => {
+                const visible = projectId === ws.selected && tab.id === s.activeTab;
+                return (
+                  <div key={tab.id} className="pane-row" style={{ display: visible ? "flex" : "none" }}>
+                    {tab.panes.map((pane) => (
+                      <div
+                        key={pane.id}
+                        className={`pane${tab.panes.length > 1 && pane.id === tab.activePane ? " pane-active" : ""}`}
+                      >
+                        <TerminalPane
+                          paneId={pane.id}
+                          cwd={owner.path}
+                          command={pane.command}
+                          visible={visible}
+                          focused={pane.id === tab.activePane}
+                          fontFamily={fontFamily}
+                          fontSize={settings.terminalFontSize ?? DEFAULT_FONT_SIZE}
+                          onFocus={() => dispatch({ type: "focusPane", projectId, tabId: tab.id, paneId: pane.id })}
+                          onTitle={(title) =>
+                            dispatch({ type: "setTitle", projectId, tabId: tab.id, paneId: pane.id, title })
+                          }
+                          onBell={() => onBell(projectId, tab.id, visible)}
+                          onActivity={() => dispatch({ type: "activity", projectId, tabId: tab.id })}
+                          onStatus={(state) => onStatus(projectId, tab.id, visible, state)}
+                          onOpenFile={(target) => openFile(owner, target)}
+                          onUrl={pane.kind === "agent" ? undefined : (url) => dispatch({ type: "url", projectId, tabId: tab.id, url })}
+                          onExit={() => dispatch({ type: "closePane", projectId, tabId: tab.id, paneId: pane.id })}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                );
+              });
+            })}
 
-          {project && (!session || session.tabs.length === 0) && (
-            <div className="empty-state">
-              <p className="empty-title">No terminals open</p>
-              <div className="empty-actions">
-                <button className="button" onClick={() => runCommand("new-tab")}>
-                  <PlusIcon />
-                  New Terminal
-                </button>
-                {agent && (
-                  <button className="button" onClick={() => runCommand("new-agent")}>
-                    <SparkleIcon />
-                    {agent.name}
+            {project && (!session || session.tabs.length === 0) && (
+              <div className="empty-state">
+                <p className="empty-title">No terminals open</p>
+                <div className="empty-actions">
+                  <button className="button" onClick={() => runCommand("new-tab")}>
+                    <PlusIcon />
+                    New Terminal
                   </button>
-                )}
+                  {agent && (
+                    <button className="button" onClick={() => runCommand("new-agent")}>
+                      <SparkleIcon />
+                      {agent.name}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {!project && ready && (
-            <div className="empty-state">
-              <p className="empty-title">Choose a project</p>
-              <p className="empty-hint">
-                Pick one from the sidebar, or press <kbd>{shortcut("K")}</kbd> to jump to it.
-              </p>
-            </div>
+            {!project && ready && (
+              <div className="empty-state">
+                <p className="empty-title">Choose a project</p>
+                <p className="empty-hint">
+                  Pick one from the sidebar, or press <kbd>{shortcut("K")}</kbd> to jump to it.
+                </p>
+              </div>
+            )}
+          </div>
+          {changesOpen && project && (
+            <ChangesPanel
+              key={project.path}
+              projectPath={project.path}
+              onOpenFile={(file) => openFile(project, { file })}
+              onChanged={changesChanged}
+              onClose={() => setChangesOpen(false)}
+            />
           )}
         </div>
       </main>
@@ -554,6 +648,7 @@ export default function App() {
       )}
 
       {toast && <div className="toast">{toast}</div>}
+      <ConfirmHost />
     </div>
   );
 }
@@ -587,13 +682,25 @@ function useRecent(selected: string | null): string[] {
 /** Whether the Dock icon was already asked to bounce since the window last had focus. */
 let attentionRequested = false;
 
+/** The terminal behind the last notification, opened when the window is next focused. */
+let pendingJump: { projectId: string; tabId: string } | null = null;
+
+/** Shows a system notification, asking for permission the first time one is needed. */
+async function notify(title: string, body: string) {
+  try {
+    if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") return;
+    sendNotification({ title, body });
+  } catch {
+    // No notification service (some Linux desktops): the sidebar mark and the badge still show.
+  }
+}
+
 async function confirmClose(paneIds: string[]): Promise<boolean> {
   const busy = await Promise.all(paneIds.map((id) => shells.get(id)?.busy().catch(() => false) ?? false));
   if (!busy.some(Boolean)) return true;
-  return ask("A program is still running here. Closing the terminal stops it.", {
+  return confirmDialog({
     title: paneIds.length > 1 ? "Close these terminals?" : "Close this terminal?",
-    kind: "warning",
+    message: "A program is still running here. Closing the terminal stops it.",
     okLabel: "Close",
-    cancelLabel: "Cancel",
   });
 }

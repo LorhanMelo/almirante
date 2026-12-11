@@ -1,12 +1,17 @@
 import { useState } from "react";
 import type { GitStatus, Project, ProjectTasks, Task, Tool } from "../lib/api";
 import { shortcut } from "../lib/platform";
-import { BranchIcon, ChevronDownIcon, CodeIcon, PlayIcon, PlusIcon, SparkleIcon, SplitIcon, StopIcon } from "./icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { BranchIcon, ChevronDownIcon, CodeIcon, GlobeIcon, PlayIcon, PlusIcon, SparkleIcon, SplitIcon, StopIcon } from "./icons";
 import { Popover } from "./Popover";
 
 interface Props {
   project: Project;
   status?: GitStatus;
+  /** Local server addresses the project's terminals printed, in tab order. */
+  urls: string[];
+  /** Opens the changes panel. */
+  onShowChanges: () => void;
   editors: Tool[];
   /** The editor this project opens in, if any is configured or detected. */
   editor: { id: string; name: string } | null;
@@ -51,9 +56,9 @@ export function ProjectHeader(props: Props) {
               {status.branch ?? "detached HEAD"}
             </span>
             {status.changes > 0 && (
-              <span className="pill pill-warn" title="Files changed, staged or untracked since the last commit">
+              <button className="pill pill-warn pill-button" onClick={props.onShowChanges} title={`Show the changes (${shortcut("G", { shift: true })})`}>
                 {status.changes} uncommitted
-              </span>
+              </button>
             )}
             {(status.ahead > 0 || status.behind > 0) && (
               <span className="pill" title="Commits ahead of and behind the upstream branch">
@@ -62,6 +67,12 @@ export function ProjectHeader(props: Props) {
             )}
           </div>
         )}
+        {props.urls.map((url) => (
+          <button key={url} className="pill pill-button" onClick={() => void openUrl(url)} title={`Open ${url} in the browser`}>
+            <GlobeIcon />
+            {url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+          </button>
+        ))}
       </div>
 
       <div className="toolbar">

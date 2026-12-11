@@ -31,6 +31,12 @@ export interface Tab {
   run?: boolean;
   /** A program in the tab reported through OSC 7501 that it is working, such as an agent mid-task. */
   working?: boolean;
+  /** When `working` last turned on, in ms since the epoch. */
+  workingSince?: number;
+  /** When `attention` turned on, in ms since the epoch. */
+  attentionSince?: number;
+  /** Address of a local server a program in the tab printed, such as `http://localhost:5173`. */
+  url?: string;
 }
 
 export interface Session {
@@ -59,6 +65,9 @@ export type Action =
   | { type: "bell"; projectId: string; tabId: string; seen: boolean }
   | { type: "activity"; projectId: string; tabId: string }
   | { type: "working"; projectId: string; tabId: string; working: boolean }
+  | { type: "url"; projectId: string; tabId: string; url: string }
+  /** `toIndex` counts the tabs without the one being moved. */
+  | { type: "moveTab"; projectId: string; tabId: string; toIndex: number }
   | { type: "run"; projectId: string; panes: NewPane[] }
   | { type: "forget"; keep: Set<string> };
 
@@ -74,7 +83,6 @@ function makeTab(pane: NewPane): Tab {
   return { id: uid(), panes: [first], activePane: first.id };
 }
 
-/** Looking at a tab clears what it was flagging. */
 /**
  * A title is whatever a program printed, so it is cut to a tab's worth of text and
  * stripped of control characters and of the bidirectional overrides that could make
@@ -86,6 +94,7 @@ function cleanTitle(title: string): string | undefined {
   return clean || undefined;
 }
 
+/** Looking at a tab clears what it was flagging. */
 const seen = (t: Tab): Tab => (t.attention || t.unread ? { ...t, attention: false, unread: false } : t);
 
 function updateSession(ws: Workspace, projectId: string, fn: (s: Session) => Session): Workspace {
@@ -187,15 +196,30 @@ export function reducer(ws: Workspace, action: Action): Workspace {
     case "bell":
       // A program can ring thousands of times a second; once the tab is marked, the rest change nothing.
       if (action.seen || ws.sessions[action.projectId]?.tabs.find((t) => t.id === action.tabId)?.attention) return ws;
-      return updateSession(ws, action.projectId, (s) => updateTab(s, action.tabId, (t) => ({ ...t, attention: true })));
+      return updateSession(ws, action.projectId, (s) => updateTab(s, action.tabId, (t) => ({ ...t, attention: true, attentionSince: Date.now() })));
 
     case "activity":
       return updateSession(ws, action.projectId, (s) => updateTab(s, action.tabId, (t) => ({ ...t, unread: true })));
 
     case "working":
       return updateSession(ws, action.projectId, (s) =>
-        updateTab(s, action.tabId, (t) => (!!t.working === action.working ? t : { ...t, working: action.working })),
+        updateTab(s, action.tabId, (t) =>
+          !!t.working === action.working ? t : { ...t, working: action.working, workingSince: action.working ? Date.now() : undefined },
+        ),
       );
+
+    case "url":
+      // The first address stays: dev servers print the local one before the network ones.
+      return updateSession(ws, action.projectId, (s) => updateTab(s, action.tabId, (t) => (t.url ? t : { ...t, url: action.url })));
+
+    case "moveTab":
+      return updateSession(ws, action.projectId, (s) => {
+        const tab = s.tabs.find((t) => t.id === action.tabId);
+        if (!tab) return s;
+        const tabs = s.tabs.filter((t) => t.id !== action.tabId);
+        tabs.splice(Math.max(0, Math.min(action.toIndex, tabs.length)), 0, tab);
+        return { ...s, tabs };
+      });
 
     case "run": {
       // One tab per task, named after it; the first one comes to the front.

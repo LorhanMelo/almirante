@@ -30,6 +30,10 @@ export interface Settings {
   folders: Folder[];
   /** Project paths the user took out of the main sidebar list; they wait in the Hidden section. */
   hidden: string[];
+  /** Font the terminals use first; null for the built-in list. */
+  terminalFont?: string | null;
+  /** Terminal text size in points; null for the default. */
+  terminalFontSize?: number | null;
 }
 
 export interface Task {
@@ -58,6 +62,28 @@ export interface Tool {
   name: string;
 }
 
+export interface Worktree {
+  path: string;
+  branch: string | null;
+}
+
+export interface Change {
+  /** Relative to the repository. */
+  file: string;
+  /** Where a renamed or copied file came from. */
+  from: string | null;
+  /** `M` modified, `A` added, `D` deleted, `R` renamed, `C` copied, `U` conflicted, `?` untracked. */
+  status: string;
+}
+
+export interface TrayEntry {
+  projectId: string;
+  tabId: string;
+  label: string;
+  /** True for a terminal waiting for the user, false for one working. */
+  waiting: boolean;
+}
+
 export type PtyEvent = { type: "data"; data: string } | { type: "exit" };
 
 export const api = {
@@ -66,6 +92,12 @@ export const api = {
   suggestedRoots: () => invoke<string[]>("suggested_roots"),
   scanProjects: (roots: string[]) => invoke<Project[]>("scan_projects", { roots }),
   gitStatuses: (paths: string[]) => invoke<Record<string, GitStatus>>("git_statuses", { paths }),
+  gitWorktrees: (path: string) => invoke<Worktree[]>("git_worktrees", { path }),
+  gitChanges: (path: string) => invoke<Change[]>("git_changes", { path }),
+  gitDiff: (path: string, file: string, untracked: boolean) => invoke<string>("git_diff", { path, file, untracked }),
+  gitDiscard: (path: string, change: Change) =>
+    invoke<void>("git_discard", { path, file: change.file, from: change.from, untracked: change.status === "?" }),
+  gitCommitAll: (path: string, message: string) => invoke<void>("git_commit_all", { path, message }),
   detectEditors: () => invoke<Tool[]>("detect_editors"),
   detectAgents: () => invoke<Tool[]>("detect_agents"),
   openInEditor: (editor: string, path: string) => invoke<void>("open_in_editor", { editor, path }),
@@ -73,6 +105,7 @@ export const api = {
     invoke<void>("open_file_in_editor", { editor, file, line: line ?? null, column: column ?? null }),
   resolveFile: (project: string, candidate: string) => invoke<string | null>("resolve_file", { project, candidate }),
   projectTasks: (path: string) => invoke<ProjectTasks>("project_tasks", { path }),
+  updateTray: (entries: TrayEntry[]) => invoke<void>("update_tray", { entries }),
   shellName: () => invoke<string>("shell_name"),
   ptySpawn: (cwd: string, cols: number, rows: number, onEvent: Channel<PtyEvent>) =>
     invoke<number>("pty_spawn", { cwd, cols, rows, onEvent }),

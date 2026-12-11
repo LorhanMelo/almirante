@@ -51,6 +51,8 @@ It doesn't replace your editor or your agent. It opens them in the right folder 
    - a spinner: an agent is working;
    - a solid dot: a terminal is asking for you, for example an agent that finished or needs permission;
    - a hollow dot: a terminal printed something while you were away, then went quiet.
+
+   Next to the spinner and the solid dot, a time says how long the agent has been working, or how long it has been waiting for you. The tab of each terminal carries the same marks.
 6. **Organise.** Right-click a project to put it in a folder or hide it. "Running" and "Recent" at the top keep the projects you're using within reach.
 
 ## Built for working with AI agents
@@ -60,6 +62,8 @@ Coding agents work for minutes at a time and then stop to wait for you. With a f
 - **One click to start an agent in the right place.** ⌘⇧A starts your agent in the project folder. Almirante detects Claude Code, Codex, Gemini, OpenCode, Amp, Cursor Agent, Copilot and Aider, and you can set any other command in Settings.
 - **Run several at once.** Give each project its own agent, or put two side by side in split panes.
 - **See who's working and who's waiting.** Claude Code tells Almirante what it's doing through the OSC 7501 status protocol, with no setup: a spinner marks the project while it works, and a dot plus a badge on the app icon appear the moment it finishes or asks for permission, even while you're in another project or another app. Other agents get the same dot when they ring the terminal bell or send a notification.
+- **Hear from it while you're in another app.** When an agent finishes or asks for something while Almirante is in the background, a system notification says which project it is, and coming back to the window lands on that terminal. The icon in the menu bar (the notification area on Windows; Linux doesn't have it yet) lists every agent that is working or waiting; pick one to go straight to it.
+- **Review what it changed.** ⌘⇧G, or a click on "N uncommitted" in the header, opens the changes panel: every file changed since the last commit, with its diff. Open a file in your editor, discard its changes, or commit them all. If an agent works in its own git worktree (`claude -w`), choose that worktree at the top of the panel.
 - **Jump to the code it mentions.** ⌘-click any `file:line` an agent prints to open your editor at that line.
 - **Keep the dev server next to the agent.** Run starts your project in its own tabs, so you can watch the app while the agent changes it.
 
@@ -69,17 +73,21 @@ Coding agents work for minutes at a time and then stop to wait for you. With a f
 
 **Git state at a glance.** Every project in the sidebar shows its branch when it's not `main`/`master`, and a dot when there are uncommitted files. The project header adds ahead/behind counts.
 
-**Terminals that belong to a project.** Each project gets its own tabs and split panes, which keep running when you switch to another project. On macOS they also survive closing the window, and only ⌘Q ends them.
+**Terminals that belong to a project.** Each project gets its own tabs and split panes, which keep running when you switch to another project. On macOS and Windows they also survive closing the window, and only quitting ends them; on Windows the app stays in the notification area, where a click brings the window back.
 
 **One Run button.** Almirante reads the project and suggests how to start it: npm/pnpm/yarn/bun scripts, Deno tasks, Composer scripts and `artisan serve`, Docker Compose, Make targets, `just` recipes, Procfiles, `cargo`, `go`, Django, Rails and Gradle/Maven wrappers. ⌘R starts them in their own tabs and ⌘. stops them. Change the selection once and Almirante remembers it for that project.
 
 **Knows when you're needed.** Programs that report their state (OSC 7501, as Claude Code does) show a spinner while they work and a mark when they're done. A terminal that rings the bell or sends a notification marks its project in the sidebar and badges the app icon. A hidden terminal that printed output and then went quiet gets an "unread" mark.
 
+**A link to the dev server.** When a terminal prints a local address, such as Vite's `http://localhost:5173/` or `php artisan serve`'s `http://127.0.0.1:8000`, a button with that address shows in the project header and opens it in your browser.
+
+**Find in the terminal.** ⌘F searches the output of the terminal in front, highlighting every match.
+
 **⌘-click to open in your editor.** Paths like `src/app.ts:42:7` in any output open your editor at that line. Paths from inside a Docker container (`/var/www/html/app/User.php`) are mapped back to the project.
 
 **Your editor, your agent.** It detects VS Code, Cursor, Windsurf, Zed, the JetBrains IDEs, Sublime Text and Nova, and you can set a different editor per project. The agent button starts Claude Code, Codex, Gemini, OpenCode, Amp, Cursor Agent, Copilot or Aider, or any command you give it.
 
-**Organise it your way.** A "Running" section shows what's live, "Recent" holds the last projects you opened, and you can drag projects into your own folders. Projects you rarely touch can be hidden; they wait in a Hidden section at the bottom instead of disappearing.
+**Organise it your way.** A "Running" section shows what's live, "Recent" holds the last projects you opened, and you can drag projects into your own folders. Drag tabs to put them in another order. Pick the terminal font in Settings (a Nerd Font, say, for your prompt's icons) and change its size with ⌘+ and ⌘−. Projects you rarely touch can be hidden; they wait in a Hidden section at the bottom instead of disappearing.
 
 **Small and native.** Built with [Tauri](https://tauri.app), so the macOS app is about 5 MB. It runs your real login shell, so your aliases, `PATH` and prompt all work.
 
@@ -148,6 +156,9 @@ On Windows and Linux, use Ctrl+Shift in place of ⌘ (Ctrl+Shift+T, Ctrl+Shift+R
 | ⌘R | Run project |
 | ⌘. | Stop project |
 | ⌘O | Open in editor |
+| ⌘F | Find in terminal |
+| ⌘⇧G | Show changes |
+| ⌘+ / ⌘− / ⌘0 | Bigger / smaller / default text size |
 | ⌘⇧R | Refresh projects |
 | ⌘, | Settings |
 

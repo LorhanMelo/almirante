@@ -24,6 +24,10 @@ pub struct Settings {
     pub folders: Vec<Folder>,
     /// Paths of the projects the user took out of the main sidebar list.
     pub hidden: Vec<String>,
+    /// Font the terminals use first, falling back to the built-in list. `None`: the built-in list.
+    pub terminal_font: Option<String>,
+    /// Terminal text size in points. `None`: the default size.
+    pub terminal_font_size: Option<f32>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
